@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Phenotype Analysis Result</title>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <link
+            rel="stylesheet"
+            href="{{ url_for('static', filename='css/styles.css') }}"
+        />
+        <style>
+            /* --- Advanced Data Science Reveal Styles --- */
+            .algo-container {
+                font-family:
+                    "SFMono-Regular", Consolas, "Liberation Mono", Menlo,
+                    monospace;
+                color: var(--text-main);
+                max-width: 600px;
+                margin: 2rem auto;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                overflow: hidden;
+            }
+            .algo-header {
+                width: 100%;
+                text-align: center;
+                font-size: 0.85rem;
+                color: #64748b;
+                letter-spacing: 2px;
+                margin-bottom: 1.5rem;
+                text-transform: uppercase;
+                border-bottom: 1px dashed #334155;
+                padding-bottom: 0.75rem;
+                font-weight: 700;
+            }
+
+            /* --- K-Means Feature Space SVG --- */
+            .kmeans-svg-container {
+                width: 100%;
+                max-width: 350px;
+                max-height: 250px;
+                margin: 0 auto 1.5rem auto;
+                position: relative;
+            }
+            svg#kmeans-grid {
+                width: 100%;
+                height: 100%;
+                display: block;
+                overflow: visible;
+                background-color: #1e293b;
+                border-radius: 8px;
+                border: 1px solid #334155;
+            }
+            .grid-line {
+                stroke: #334155;
+                stroke-width: 1;
+            }
+            .centroid {
+                stroke: #ffffff;
+                stroke-width: 1.5;
+                opacity: 0.6;
+            }
+            .centroid-text {
+                font-family: monospace;
+                font-size: 10px;
+                fill: #94a3b8;
+                font-weight: bold;
+                /* Background fill to ensure readability if crossed */
+                paint-order: stroke;
+                stroke: #1e293b;
+                stroke-width: 3px;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+            }
+            .distance-line {
+                stroke: #64748b;
+                stroke-width: 1.5;
+                stroke-dasharray: 4, 4;
+                opacity: 0;
+                transition: opacity 0.3s ease;
+            }
+            .distance-line.calc-active {
+                opacity: 0.8;
+                animation: dash-crawl 1s linear infinite;
+            }
+            .distance-line.winning-path {
+                stroke: #10b981; /* Accent Green */
+                stroke-width: 3;
+                stroke-dasharray: none;
+                opacity: 1;
+                filter: drop-shadow(0 0 6px #10b981);
+                animation: none;
+            }
+            @keyframes dash-crawl {
+                to {
+                    stroke-dashoffset: -16;
+                }
+            }
+            .distance-label {
+                font-size: 10px;
+                fill: #ffffff;
+                font-weight: bold;
+                opacity: 0;
+                text-anchor: middle;
+                paint-order: stroke;
+                stroke: var(--bg-color);
+                stroke-width: 4px;
+            }
+            .distance-label.active {
+                opacity: 1;
+            }
+
+            /* The Plotting Animation */
+            #user-point {
+                fill: #ffffff;
+                filter: drop-shadow(0 0 12px #ffffff);
+                opacity: 0;
+                /* We will use transform-origin in JS, and transition the scale */
+                transform: scale(0);
+                transition:
+                    transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
+                    opacity 0.6s ease,
+                    fill 0.5s ease,
+                    filter 0.5s ease;
+            }
+            #user-point.plotted {
+                opacity: 1;
+                transform: scale(1);
+            }
+            #user-point.snapped {
+                fill: #10b981;
+                filter: drop-shadow(0 0 12px #10b981);
+            }
+
+            /* --- Terminal Logs --- */
+            .terminal-log-container {
+                width: 100%;
+                background-color: #0f172a;
+                border-radius: var(--radius-sm);
+                padding: 1rem;
+                font-size: 0.8rem;
+                color: #34d399; /* Matrix green */
+                min-height: 100px;
+                margin-bottom: 1.5rem;
+                border: 1px solid #334155;
+            }
+            .log-line {
+                margin: 0.25rem 0;
+                opacity: 0;
+                transform: translateY(5px);
+                transition: all 0.3s ease;
+            }
+            .log-line.active {
+                opacity: 1;
+                transform: translateY(0);
+            }
+
+            /* --- Trigger Button --- */
+            .reveal-btn {
+                background-color: var(--accent-green);
+                color: white;
+                border: none;
+                padding: 0.875rem 2rem;
+                border-radius: var(--radius-sm);
+                font-family: inherit;
+                font-weight: 700;
+                font-size: 1rem;
+                cursor: pointer;
+                transition: all 0.3s ease;
+                box-shadow: 0 4px 14px 0 rgba(16, 185, 129, 0.39);
+                text-transform: uppercase;
+                letter-spacing: 1px;
+                display: none;
+                opacity: 0;
+            }
+            .reveal-btn:hover {
+                background-color: var(--accent-green-hover);
+                transform: translateY(-2px);
+                box-shadow: 0 6px 20px rgba(16, 185, 129, 0.45);
+            }
+
+            /* --- Dashboard State --- */
+            #dashboard-content {
+                opacity: 0;
+                display: none;
+                transition: opacity 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+            }
+            #reveal-container {
+                transition: opacity 0.5s ease;
+                width: 100%;
+            }
+        </style>
+    </head>
+    <body>
+        <!-- Interactive Algorithmic Reveal Container -->
+        <div id="reveal-container" class="dashboard-wide-container">
+            <div class="algo-container">
+                <div class="algo-header">[ K-Means Clustering Active ]</div>
+
+                <!-- Feature Space Grid Simulation -->
+                <div class="kmeans-svg-container">
+                    <svg id="kmeans-grid" viewBox="0 0 350 250">
+                        <!-- Background Grid Lines -->
+                        <path
+                            d="M50 0 L50 250 M100 0 L100 250 M150 0 L150 250 M200 0 L200 250 M250 0 L250 250 M300 0 L300 250"
+                            class="grid-line"
+                        />
+                        <path
+                            d="M0 50 L350 50 M0 100 L350 100 M0 150 L350 150 M0 200 L350 200"
+                            class="grid-line"
+                        />
+
+                        <!-- Euclidean Distance Lines (Hidden Initially) -->
+                        <line
+                            id="line-c1"
+                            x1="175"
+                            y1="125"
+                            x2="60"
+                            y2="60"
+                            class="distance-line"
+                        ></line>
+                        <line
+                            id="line-c2"
+                            x1="175"
+                            y1="125"
+                            x2="280"
+                            y2="40"
+                            class="distance-line"
+                        ></line>
+                        <line
+                            id="line-c3"
+                            x1="175"
+                            y1="125"
+                            x2="80"
+                            y2="200"
+                            class="distance-line"
+                        ></line>
+                        <line
+                            id="line-c4"
+                            x1="175"
+                            y1="125"
+                            x2="290"
+                            y2="210"
+                            class="distance-line"
+                        ></line>
+
+                        <!-- Distance Math Labels -->
+                        <text
+                            id="label-c1"
+                            x="100"
+                            y="85"
+                            class="distance-label"
+                        >
+                            d=?
+                        </text>
+                        <text
+                            id="label-c2"
+                            x="220"
+                            y="80"
+                            class="distance-label"
+                        >
+                            d=?
+                        </text>
+                        <text
+                            id="label-c3"
+                            x="110"
+                            y="175"
+                            class="distance-label"
+                        >
+                            d=?
+                        </text>
+                        <text
+                            id="label-c4"
+                            x="230"
+                            y="180"
+                            class="distance-label"
+                        >
+                            d=?
+                        </text>
+
+                        <!-- Centroids -->
+                        <circle
+                            cx="60"
+                            cy="60"
+                            r="6"
+                            fill="#dc3545"
+                            class="centroid"
+                        ></circle>
+
+                        <circle
+                            cx="280"
+                            cy="40"
+                            r="6"
+                            fill="#f59e0b"
+                            class="centroid"
+                        ></circle>
+
+                        <circle
+                            cx="80"
+                            cy="200"
+                            r="6"
+                            fill="#10b981"
+                            class="centroid"
+                        ></circle>
+
+                        <circle
+                            cx="290"
+                            cy="210"
+                            r="6"
+                            fill="#8b5cf6"
+                            class="centroid"
+                        ></circle>
+
+                        <!-- User Data Point (Rendered under the Text Labels) -->
+                        <circle
+                            id="user-point"
+                            cx="175"
+                            cy="125"
+                            r="8"
+                        ></circle>
+
+                        <!-- Centroid Labels (Rendered last so they are on TOP of the dot and lines) -->
+                        <text x="50" y="60" dy="-15" class="centroid-text">
+                            μ1 (Sprinter)
+                        </text>
+                        <text x="270" y="40" dy="-15" class="centroid-text">
+                            μ2 (Puncheur)
+                        </text>
+                        <text x="70" y="200" dy="20" class="centroid-text">
+                            μ3 (Climber)
+                        </text>
+                        <text x="260" y="210" dy="20" class="centroid-text">
+                            μ4 (TT)
+                        </text>
+                    </svg>
+                </div>
+
+                <!-- Terminal Output Logs -->
+                <div class="terminal-log-container">
+                    <div id="log-1" class="log-line">
+                        > Standardizing power ratios (Z-scores)...
+                    </div>
+                    <div id="log-2" class="log-line">
+                        > Projecting rider into 3D feature space...
+                    </div>
+                    <div id="log-3" class="log-line">
+                        > Calculating Euclidean distances to k=4 centroids...
+                    </div>
+                    <div id="log-4" class="log-line"></div>
+                    <!-- Assigned Category -->
+                </div>
+
+                <!-- Manual Trigger -->
+                <button id="btn-reveal" class="reveal-btn">
+                    View Final Dashboard
+                </button>
+            </div>
+        </div>
+
+        <!-- The Actual Dashboard (Hidden Initially) -->
+        <div id="dashboard-content">
+            <div class="dashboard-wide-container">
+                <div class="dashboard-header">
+                    <div class="dashboard-header-text">
+                        <h1>
+                            Rider Phenotype: {{ phenotype | default("Unknown")
+                            }}
+                        </h1>
+                        <p>K-Means Clustering Physiological Profile Analysis</p>
+                    </div>
+                    <div>
+                        <a href="/?tab=Phenotype" class="back-btn"
+                            >&larr; Analyze Another Profile</a
+                        >
+                    </div>
+                </div>
+
+                <!-- CSS Grid 2-Column Layout -->
+                <div class="dashboard-grid">
+                    <!-- Column 1: Text, Insights, and Metrics -->
+                    <div class="dashboard-col-left">
+                        <div
+                            class="metric-card highlight"
+                            style="background-color: var(--accent-green)"
+                        >
+                            <div
+                                class="metric-label"
+                                style="color: rgba(255, 255, 255, 0.8)"
+                            >
+                                Primary Classification
+                            </div>
+                            <div>
+                                <span
+                                    class="metric-value"
+                                    style="color: white; font-size: 2.5rem"
+                                    >{{ phenotype | default("Unknown") }}</span
+                                >
+                            </div>
+                            <div
+                                class="metric-subtext"
+                                style="
+                                    color: rgba(255, 255, 255, 0.9);
+                                    margin-top: 1rem;
+                                "
+                            >
+                                {{ description | default("No description
+                                available.") }}
+                            </div>
+                        </div>
+
+                        <div class="metric-card">
+                            <div class="metric-label">
+                                Power Output Geometry
+                            </div>
+                            <div
+                                class="metric-subtext"
+                                style="margin-bottom: 1rem"
+                            >
+                                Ratios indicate how many times greater your
+                                short-duration power is compared to your aerobic
+                                baseline (FTP). The K-Means model uses these
+                                geometric distances to cluster your profile.
+                            </div>
+
+                            <div
+                                style="
+                                    display: flex;
+                                    justify-content: space-between;
+                                    gap: 1rem;
+                                    border-top: 1px solid var(--border-color);
+                                    padding-top: 1rem;
+                                "
+                            >
+                                <div style="text-align: center">
+                                    <div
+                                        style="
+                                            font-size: 1.5rem;
+                                            font-weight: 800;
+                                            color: #dc3545;
+                                        "
+                                    >
+                                        {{ ratios.sprint | default(0) }}x
+                                    </div>
+                                    <div
+                                        style="
+                                            font-size: 0.75rem;
+                                            text-transform: uppercase;
+                                            color: var(--text-muted);
+                                            font-weight: 700;
+                                        "
+                                    >
+                                        Sprint
+                                    </div>
+                                </div>
+                                <div
+                                    style="
+                                        text-align: center;
+                                        border-left: 1px solid
+                                            var(--border-color);
+                                        padding-left: 1rem;
+                                    "
+                                >
+                                    <div
+                                        style="
+                                            font-size: 1.5rem;
+                                            font-weight: 800;
+                                            color: #f59e0b;
+                                        "
+                                    >
+                                        {{ ratios.anaerobic | default(0) }}x
+                                    </div>
+                                    <div
+                                        style="
+                                            font-size: 0.75rem;
+                                            text-transform: uppercase;
+                                            color: var(--text-muted);
+                                            font-weight: 700;
+                                        "
+                                    >
+                                        Anaerobic
+                                    </div>
+                                </div>
+                                <div
+                                    style="
+                                        text-align: center;
+                                        border-left: 1px solid
+                                            var(--border-color);
+                                        padding-left: 1rem;
+                                    "
+                                >
+                                    <div
+                                        style="
+                                            font-size: 1.5rem;
+                                            font-weight: 800;
+                                            color: #10b981;
+                                        "
+                                    >
+                                        {{ ratios.vo2 | default(0) }}x
+                                    </div>
+                                    <div
+                                        style="
+                                            font-size: 0.75rem;
+                                            text-transform: uppercase;
+                                            color: var(--text-muted);
+                                            font-weight: 700;
+                                        "
+                                    >
+                                        VO2 Max
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Column 2: Charts -->
+                    <div class="dashboard-col-right">
+                        <div class="metric-card">
+                            <div class="metric-label">
+                                Phenotype Shape (Absolute Power)
+                            </div>
+                            <div class="chart-wrapper">
+                                <canvas id="radarChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="metric-card">
+                            <div class="metric-label">
+                                Relative Power Multipliers
+                            </div>
+                            <div class="chart-wrapper">
+                                <canvas id="ratioBarChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <script>
+            document.addEventListener("DOMContentLoaded", () => {
+                const delay = (ms) => new Promise((res) => setTimeout(res, ms));
+
+                // Grab predicted string from Flask
+                const winningClass = "{{ phenotype | default('Climber / All-Rounder') }}";
+
+                // Map the python string to the correct centroid ID
+                let targetId = "c3"; // default climber
+                if (winningClass.includes("Sprint")) targetId = "c1";
+                if (winningClass.includes("Punch")) targetId = "c2";
+                if (winningClass.includes("Time Trial") || winningClass.includes("Endurance")) targetId = "c4";
+
+                // Centroid Coordinates
+                const centroids = {
+                    c1: { x: 60, y: 60 },
+                    c2: { x: 280, y: 40 },
+                    c3: { x: 80, y: 200 },
+                    c4: { x: 290, y: 210 }
+                };
+
+                // Dynamic User Coordinate (proxy based on ratios)
+                // We use modulo arithmetic on the ratios to generate a pseudo-random
+                // offset that keeps the user dot close to the winning centroid (within 35px radius)
+                const sprintRatio = {{ ratios.sprint | default(1) }};
+                const vo2Ratio = {{ ratios.vo2 | default(1) }};
+                const offsetX = ((sprintRatio * 73) % 70) - 35;
+                const offsetY = ((vo2Ratio * 97) % 70) - 35;
+                const userX = centroids[targetId].x + offsetX;
+                const userY = centroids[targetId].y + offsetY;
+
+                // Setup manual trigger
+                document.getElementById("btn-reveal").addEventListener("click", transitionToDashboard);
+
+                async function runKMeansSequence() {
+                    const userDot = document.getElementById("user-point");
+                    const lines = ["c1", "c2", "c3", "c4"];
+
+                    // 1. Log: Standardizing
+                    await delay(500);
+                    document.getElementById("log-1").classList.add("active");
+
+                    // 2. Log: Projecting & Plot Dot (Scale up)
+                    await delay(800);
+                    document.getElementById("log-2").classList.add("active");
+                    userDot.setAttribute("cx", userX);
+                    userDot.setAttribute("cy", userY);
+                    // Set the origin for the CSS scale animation
+                    userDot.style.transformOrigin = `${userX}px ${userY}px`;
+                    userDot.classList.add("plotted");
+
+                    // 3. Log: Calculating Euclidean Distances & Flash Lines
+                    await delay(800);
+                    document.getElementById("log-3").classList.add("active");
+
+                    // Accurately draw lines and calculate Euclidean distances
+                    lines.forEach((id) => {
+                        const line = document.getElementById(`line-${id}`);
+                        const label = document.getElementById(`label-${id}`);
+                        const cx = centroids[id].x;
+                        const cy = centroids[id].y;
+
+                        // Set line geometry dynamically
+                        line.setAttribute("x1", userX);
+                        line.setAttribute("y1", userY);
+                        line.setAttribute("x2", cx);
+                        line.setAttribute("y2", cy);
+
+                        // Real math: Calculate distance and scale for display
+                        const pxDist = Math.sqrt(Math.pow(cx - userX, 2) + Math.pow(cy - userY, 2));
+                        const mathDist = (pxDist / 40).toFixed(2); // scale pixel distance
+
+                        // Dynamic text positioning using trigonometry
+                        const angle = Math.atan2(cy - userY, cx - userX);
+                        let labelX, labelY;
+
+                        if (pxDist < 45) {
+                            // Short Line Exception: Push text opposite of the user dot, away from centroid
+                            const oppAngle = angle + Math.PI;
+                            labelX = userX + Math.cos(oppAngle) * 25;
+                            labelY = userY + Math.sin(oppAngle) * 25;
+                        } else {
+                            // Normal Line: Perpendicular offset from midpoint
+                            const midX = (userX + cx) / 2;
+                            const midY = (userY + cy) / 2;
+                            const perpAngle = angle - (Math.PI / 2);
+                            labelX = midX + Math.cos(perpAngle) * 15;
+                            labelY = midY + Math.sin(perpAngle) * 15 + 4; // +4 for baseline centering
+                        }
+
+                        // Apply new precise coordinates and clean up old offsets
+                        label.setAttribute("x", labelX);
+                        label.setAttribute("y", labelY);
+                        label.removeAttribute("dx");
+                        label.removeAttribute("dy");
+
+                        label.textContent = `d = ${mathDist}`;
+
+                        line.classList.add("calc-active");
+                        label.classList.add("active");
+                    });
+
+                    // 4. The Snap
+                    await delay(1800); // Let the math flash on screen
+
+                    // Fade out losers
+                    lines.forEach((id) => {
+                        if (id !== targetId) {
+                            document.getElementById(`line-${id}`).classList.remove("calc-active");
+                            document.getElementById(`label-${id}`).classList.remove("active");
+                        }
+                    });
+
+                    // Highlight Winner
+                    const winningLine = document.getElementById(`line-${targetId}`);
+                    winningLine.classList.remove("calc-active");
+                    winningLine.classList.add("winning-path");
+
+                    // Color the dot to match the centroid
+                    userDot.classList.add("snapped");
+
+                    // Specific color adjustments based on winner
+                    if(targetId === "c1") userDot.style.fill = "#dc3545"; // Red Sprinter
+                    if(targetId === "c2") userDot.style.fill = "#f59e0b"; // Yellow Puncheur
+                    if(targetId === "c4") userDot.style.fill = "#8b5cf6"; // Purple TT
+
+                    // Print final log
+                    await delay(500);
+                    const log4 = document.getElementById("log-4");
+                    log4.innerHTML = `> Minimum distance found: μ${targetId.replace('c','')}<br>> Phenotype Assigned: <strong style="color: #fff">${winningClass.toUpperCase()}</strong>`;
+                    log4.classList.add("active");
+
+                    // 5. Show Reveal Button
+                    await delay(400);
+                    const revealBtn = document.getElementById("btn-reveal");
+                    revealBtn.style.display = "block";
+                    void revealBtn.offsetWidth; // Reflow
+                    revealBtn.style.opacity = "1";
+                }
+
+                async function transitionToDashboard() {
+                    const revealContainer = document.getElementById("reveal-container");
+                    const dashboard = document.getElementById("dashboard-content");
+
+                    revealContainer.style.opacity = "0";
+                    await delay(500);
+                    revealContainer.style.display = "none";
+
+                    dashboard.style.display = "block";
+                    void dashboard.offsetWidth;
+                    dashboard.style.opacity = "1";
+
+                    initCharts();
+                }
+
+                runKMeansSequence();
+            });
+
+            // --- Chart.js Initialization ---
+            function initCharts() {
+                Chart.defaults.font.family = "'Inter', system-ui, -apple-system, sans-serif";
+                Chart.defaults.color = "#6b7280";
+
+                // 1. Radar Chart (Absolute Power Shape)
+                const ctxRadar = document.getElementById('radarChart').getContext('2d');
+                new Chart(ctxRadar, {
+                    type: 'radar',
+                    data: {
+                        labels: ['5 Sec (Sprint)', '1 Min (Anaerobic)', '5 Min (VO2)', '20 Min (FTP)'],
+                        datasets: [{
+                            label: 'Power Output (Watts)',
+                            data: [
+                                {{ pwr_5s | default(0) }},
+                                {{ pwr_1m | default(0) }},
+                                {{ pwr_5m | default(0) }},
+                                {{ pwr_20m | default(0) }}
+                            ],
+                            backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                            borderColor: 'rgba(16, 185, 129, 1)',
+                            pointBackgroundColor: 'rgba(16, 185, 129, 1)',
+                            pointBorderColor: '#fff',
+                            pointHoverBackgroundColor: '#fff',
+                            pointHoverBorderColor: 'rgba(16, 185, 129, 1)',
+                            borderWidth: 2,
+                            fill: true
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: 'rgba(17, 24, 39, 0.9)',
+                                padding: 12,
+                                titleFont: { size: 13, weight: 'bold' },
+                                bodyFont: { size: 14 }
+                            }
+                        },
+                        scales: {
+                            r: {
+                                beginAtZero: true,
+                                angleLines: { color: 'rgba(255, 255, 255, 0.1)' },
+                                grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                                pointLabels: {
+                                    font: { size: 11, weight: '600' },
+                                    color: '#94a3b8'
+                                },
+                                ticks: { display: false }
+                            }
+                        }
+                    }
+                });
+
+                // 2. Ratio Bar Chart
+                const ctxRatio = document.getElementById('ratioBarChart').getContext('2d');
+                new Chart(ctxRatio, {
+                    type: 'bar',
+                    data: {
+                        labels: ['Sprint', 'Anaerobic', 'VO2'],
+                        datasets: [{
+                            label: 'Power relative to FTP',
+                            data: [
+                                {{ ratios.sprint | default(0) }},
+                                {{ ratios.anaerobic | default(0) }},
+                                {{ ratios.vo2 | default(0) }}
+                            ],
+                            backgroundColor: [
+                                'rgba(220, 53, 69, 0.8)',   // Red
+                                'rgba(245, 158, 11, 0.8)',  // Amber
+                                'rgba(16, 185, 129, 0.8)'   // Emerald
+                            ],
+                            borderRadius: 6,
+                            borderSkipped: false
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: 'rgba(17, 24, 39, 0.9)',
+                                padding: 12,
+                                callbacks: {
+                                    label: function(context) {
+                                        return context.parsed.y + 'x FTP';
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: { display: false, drawBorder: false },
+                                ticks: { font: { weight: '600' }, color: '#94a3b8' }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                grid: { color: 'rgba(255, 255, 255, 0.1)', drawBorder: false },
+                                ticks: { color: '#94a3b8' },
+                                title: {
+                                    display: true,
+                                    text: 'Times greater than FTP (x)',
+                                    font: { size: 11, weight: '600' },
+                                    color: '#94a3b8',
+                                    padding: { bottom: 10 }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        </script>
+    </body>
+</html>

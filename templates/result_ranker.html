@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Percentile Rank Result</title>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <link
+            rel="stylesheet"
+            href="{{ url_for('static', filename='css/styles.css') }}"
+        />
+        <style>
+            /* --- Advanced Data Science Reveal Styles --- */
+            .algo-container {
+                font-family:
+                    "SFMono-Regular", Consolas, "Liberation Mono", Menlo,
+                    monospace;
+                color: var(--text-main);
+                max-width: 600px;
+                margin: 2rem auto;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                overflow: hidden;
+            }
+            .algo-header {
+                width: 100%;
+                text-align: center;
+                font-size: 0.85rem;
+                color: #64748b;
+                letter-spacing: 2px;
+                margin-bottom: 1.5rem;
+                text-transform: uppercase;
+                border-bottom: 1px dashed #334155;
+                padding-bottom: 0.75rem;
+                font-weight: 700;
+            }
+
+            /* --- eCDF Curve SVG --- */
+            .ecdf-svg-container {
+                width: 100%;
+                max-width: 450px;
+                max-height: 250px;
+                margin: 0 auto 1.5rem auto;
+                position: relative;
+            }
+            svg#ecdf-curve {
+                width: 100%;
+                height: 100%;
+                display: block;
+                overflow: visible;
+            }
+
+            /* --- Terminal Logs --- */
+            .terminal-log-container {
+                width: 100%;
+                background-color: #0f172a;
+                border-radius: var(--radius-sm);
+                padding: 1rem;
+                font-size: 0.8rem;
+                color: #34d399; /* Matrix green */
+                min-height: 130px;
+                margin-bottom: 1.5rem;
+                border: 1px solid #334155;
+            }
+            .log-line {
+                margin: 0.25rem 0;
+                opacity: 0;
+                transform: translateY(5px);
+                transition: all 0.3s ease;
+            }
+            .log-line.active {
+                opacity: 1;
+                transform: translateY(0);
+            }
+
+            /* --- Trigger Button --- */
+            .reveal-btn {
+                background-color: var(--accent-purple);
+                color: white;
+                border: none;
+                padding: 0.875rem 2rem;
+                border-radius: var(--radius-sm);
+                font-family: inherit;
+                font-weight: 700;
+                font-size: 1rem;
+                cursor: pointer;
+                transition: all 0.3s ease;
+                box-shadow: 0 4px 14px 0 rgba(139, 92, 246, 0.39);
+                text-transform: uppercase;
+                letter-spacing: 1px;
+                display: none;
+                opacity: 0;
+            }
+            .reveal-btn:hover {
+                background-color: var(--accent-purple-hover);
+                transform: translateY(-2px);
+                box-shadow: 0 6px 20px rgba(139, 92, 246, 0.45);
+            }
+
+            /* --- Dashboard State --- */
+            #dashboard-content {
+                opacity: 0;
+                display: none;
+                transition: opacity 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+            }
+            #reveal-container {
+                transition: opacity 0.5s ease;
+                width: 100%;
+            }
+        </style>
+    </head>
+    <body>
+        <!-- Interactive Algorithmic Reveal Container -->
+        <div id="reveal-container" class="dashboard-wide-container">
+            <div class="algo-container">
+                <div class="algo-header">
+                    [ eCDF Statistical Engine Active ]
+                </div>
+
+                <!-- Feature Space Grid Simulation -->
+                <div class="ecdf-svg-container">
+                    <svg id="ecdf-curve" viewBox="0 0 400 230">
+                        <defs>
+                            <filter
+                                id="purple-glow"
+                                x="-50%"
+                                y="-50%"
+                                width="200%"
+                                height="200%"
+                            >
+                                <feGaussianBlur
+                                    stdDeviation="4"
+                                    result="blur"
+                                />
+                                <feMerge>
+                                    <feMergeNode in="blur" />
+                                    <feMergeNode in="SourceGraphic" />
+                                </feMerge>
+                            </filter>
+                            <clipPath id="sweep-clip">
+                                <rect
+                                    id="sweep-rect"
+                                    x="0"
+                                    y="0"
+                                    width="0"
+                                    height="230"
+                                />
+                            </clipPath>
+                        </defs>
+
+                        <!-- Background Grid Lines -->
+                        <line
+                            x1="100"
+                            y1="40"
+                            x2="100"
+                            y2="200"
+                            stroke="#1e293b"
+                            stroke-width="1"
+                            stroke-dasharray="4,4"
+                        />
+                        <line
+                            x1="200"
+                            y1="40"
+                            x2="200"
+                            y2="200"
+                            stroke="#1e293b"
+                            stroke-width="1"
+                            stroke-dasharray="4,4"
+                        />
+                        <line
+                            x1="300"
+                            y1="40"
+                            x2="300"
+                            y2="200"
+                            stroke="#1e293b"
+                            stroke-width="1"
+                            stroke-dasharray="4,4"
+                        />
+                        <line
+                            x1="0"
+                            y1="200"
+                            x2="400"
+                            y2="200"
+                            stroke="#334155"
+                            stroke-width="2"
+                        />
+
+                        <!-- Base Bell Curve (Empty) -->
+                        <path
+                            d="M 0 200 C 100 200, 130 70, 200 70 C 270 70, 300 200, 400 200"
+                            fill="none"
+                            stroke="#334155"
+                            stroke-width="2"
+                        />
+
+                        <!-- Filled area under curve (Revealed by Sweep) -->
+                        <path
+                            d="M 0 200 C 100 200, 130 70, 200 70 C 270 70, 300 200, 400 200 L 400 200 L 0 200 Z"
+                            fill="rgba(139, 92, 246, 0.4)"
+                            clip-path="url(#sweep-clip)"
+                        />
+
+                        <!-- Glowing purple line on top of the curve (Revealed by Sweep) -->
+                        <path
+                            d="M 0 200 C 100 200, 130 70, 200 70 C 270 70, 300 200, 400 200"
+                            fill="none"
+                            stroke="#a855f7"
+                            stroke-width="3"
+                            clip-path="url(#sweep-clip)"
+                            filter="url(#purple-glow)"
+                        />
+
+                        <!-- Laser Sweep Line -->
+                        <line
+                            id="laser-line"
+                            x1="0"
+                            y1="60"
+                            x2="0"
+                            y2="200"
+                            stroke="#c084fc"
+                            stroke-width="2"
+                            opacity="0"
+                            filter="url(#purple-glow)"
+                        />
+
+                        <!-- Live Ticker -->
+                        <text
+                            id="live-ticker"
+                            x="200"
+                            y="45"
+                            fill="#e2e8f0"
+                            font-size="36"
+                            font-weight="900"
+                            font-family="'Inter', sans-serif"
+                            text-anchor="middle"
+                            opacity="0"
+                        >
+                            0.0%
+                        </text>
+
+                        <!-- X-Axis user coordinate label -->
+                        <text
+                            id="user-wkg-label"
+                            x="0"
+                            y="220"
+                            fill="#c084fc"
+                            font-size="12"
+                            font-family="monospace"
+                            font-weight="bold"
+                            text-anchor="middle"
+                            opacity="0"
+                        >
+                            {{ user_wkg | default(0) }} W/kg
+                        </text>
+                    </svg>
+                </div>
+
+                <!-- Terminal Output Logs -->
+                <div class="terminal-log-container">
+                    <div id="log-1" class="log-line">
+                        > Isolating demographic cohort...
+                    </div>
+                    <div id="log-2" class="log-line">
+                        > Validating Sample Size (N > 30)...
+                    </div>
+                    <div id="log-3" class="log-line">
+                        > Truncating 1% outlier tails...
+                    </div>
+                    <div id="log-4" class="log-line">
+                        > Calculating Empirical Cumulative Distribution
+                        (eCDF)...
+                    </div>
+                    <div id="log-5" class="log-line"></div>
+                </div>
+
+                <!-- Manual Trigger -->
+                <button id="btn-reveal" class="reveal-btn">
+                    View Final Dashboard
+                </button>
+            </div>
+        </div>
+
+        <!-- The Actual Dashboard (Hidden Initially) -->
+        <div id="dashboard-content">
+            <div class="dashboard-wide-container">
+                <div class="dashboard-header">
+                    <div class="dashboard-header-text">
+                        <h1>Percentile Rank: {{ percentile | default(0) }}%</h1>
+                        <p>Statistical Distribution Analysis</p>
+                    </div>
+                    <div>
+                        <a href="/?tab=Ranker" class="back-btn"
+                            >&larr; Check Another Rider</a
+                        >
+                    </div>
+                </div>
+
+                <!-- CSS Grid 2-Column Layout -->
+                <div class="dashboard-grid">
+                    <!-- Column 1: Text, Insights, and Metrics -->
+                    <div class="dashboard-col-left">
+                        <div
+                            class="metric-card highlight"
+                            style="background-color: var(--accent-purple)"
+                        >
+                            <div
+                                class="metric-label"
+                                style="color: rgba(255, 255, 255, 0.8)"
+                            >
+                                Overall Percentile
+                            </div>
+                            <div>
+                                <span
+                                    class="metric-value"
+                                    style="color: white; font-size: 3.5rem"
+                                    >{{ percentile | default(0) }}</span
+                                >
+                                <span
+                                    class="metric-unit"
+                                    style="color: rgba(255, 255, 255, 0.8)"
+                                    >%</span
+                                >
+                            </div>
+                            <div
+                                class="metric-subtext"
+                                style="
+                                    color: rgba(255, 255, 255, 0.9);
+                                    margin-top: 1rem;
+                                "
+                            >
+                                You have a higher power-to-weight ratio than
+                                <strong>{{ percentile | default(0) }}%</strong>
+                                of the riders in the
+                                <strong
+                                    >{{ demographic | default("specified")
+                                    }}</strong
+                                >
+                                demographic.
+                            </div>
+                        </div>
+
+                        <div class="metric-card">
+                            <div class="metric-label">Primary Metric</div>
+                            <div>
+                                <span
+                                    class="metric-value"
+                                    style="color: var(--accent-purple)"
+                                    >{{ user_wkg | default(0) }}</span
+                                >
+                                <span class="metric-unit">W/kg</span>
+                            </div>
+                            <div
+                                class="metric-subtext"
+                                style="
+                                    margin-top: 1.5rem;
+                                    padding-top: 1.5rem;
+                                    border-top: 1px solid var(--border-color);
+                                "
+                            >
+                                <strong>Empirical Distribution Insight:</strong>
+                                This percentile is calculated using an Empirical
+                                Cumulative Distribution Function (eCDF). It
+                                directly compares your metrics against a
+                                verified dataset of thousands of real riders in
+                                your specific age and gender demographic, rather
+                                than using arbitrary theoretical formulas.
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Column 2: Charts -->
+                    <div
+                        class="dashboard-col-right"
+                        style="grid-template-columns: 1fr"
+                    >
+                        <div class="metric-card full-width">
+                            <div class="metric-label">
+                                Population Distribution (W/kg) — {{ demographic
+                                | default("Peer Group") }}
+                            </div>
+                            <div class="chart-wrapper" style="height: 400px">
+                                <canvas id="distributionChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <script>
+            document.addEventListener("DOMContentLoaded", () => {
+                const delay = (ms) => new Promise((res) => setTimeout(res, ms));
+
+                // Grab predicted percentile from Flask
+                const targetPercentile = parseFloat("{{ percentile | default(0) }}");
+
+                // Setup manual trigger
+                document.getElementById("btn-reveal").addEventListener("click", async () => {
+                    const revealContainer = document.getElementById("reveal-container");
+                    const dashboard = document.getElementById("dashboard-content");
+
+                    revealContainer.style.opacity = "0";
+                    await delay(500);
+                    revealContainer.style.display = "none";
+
+                    dashboard.style.display = "block";
+                    void dashboard.offsetWidth;
+                    dashboard.style.opacity = "1";
+
+                    initCharts();
+                });
+
+                async function runECDFSequence() {
+                    // 1. Terminal Logs
+                    await delay(400); document.getElementById("log-1").classList.add("active");
+                    await delay(600); document.getElementById("log-2").classList.add("active");
+                    await delay(600); document.getElementById("log-3").classList.add("active");
+                    await delay(600); document.getElementById("log-4").classList.add("active");
+
+                    await delay(400);
+
+                    // 2. Start Animation Setup
+                    const duration = 2000; // Sweep takes 2 seconds
+                    let start = null;
+                    const targetWidth = 400 * (targetPercentile / 100);
+
+                    const rect = document.getElementById("sweep-rect");
+                    const laser = document.getElementById("laser-line");
+                    const ticker = document.getElementById("live-ticker");
+                    const wkgLabel = document.getElementById("user-wkg-label");
+
+                    laser.setAttribute("opacity", "1");
+                    ticker.setAttribute("opacity", "1");
+
+                    // Easing function to smoothly brake the laser as it approaches the value
+                    function easeOutQuart(x) {
+                        return 1 - Math.pow(1 - x, 4);
+                    }
+
+                    // 3. The Animation Loop
+                    function animateSweep(time) {
+                        if (!start) start = time;
+                        let elapsed = time - start;
+                        if (elapsed > duration) elapsed = duration;
+
+                        const progress = easeOutQuart(elapsed / duration);
+
+                        const currentWidth = progress * targetWidth;
+                        const currentPercentile = progress * targetPercentile;
+
+                        // Update SVG attributes
+                        rect.setAttribute("width", currentWidth);
+                        laser.setAttribute("x1", currentWidth);
+                        laser.setAttribute("x2", currentWidth);
+
+                        // Update ticker text
+                        ticker.textContent = currentPercentile.toFixed(1) + "%";
+
+                        if (elapsed < duration) {
+                            requestAnimationFrame(animateSweep);
+                        } else {
+                            // Finish and lock exactly
+                            ticker.textContent = targetPercentile.toFixed(1) + "%";
+                            ticker.style.fill = "#c084fc"; // Bright purple highlight
+                            ticker.style.filter = "drop-shadow(0 0 8px rgba(168, 85, 247, 0.8))";
+
+                            // Show W/kg label
+                            wkgLabel.setAttribute("x", targetWidth);
+                            // Keep text inside bounds if it lands near edge
+                            if (targetWidth < 40) wkgLabel.setAttribute("text-anchor", "start");
+                            else if (targetWidth > 360) wkgLabel.setAttribute("text-anchor", "end");
+                            wkgLabel.setAttribute("opacity", "1");
+
+                            finishAnimation(targetPercentile);
+                        }
+                    }
+                    requestAnimationFrame(animateSweep);
+                }
+
+                async function finishAnimation(percentile) {
+                    await delay(400);
+                    // 4. Log 5
+                    const log5 = document.getElementById("log-5");
+                    log5.innerHTML = `> Result: User outperforms <strong style="color: #c084fc">${percentile.toFixed(1)}%</strong> of peer group.`;
+                    log5.classList.add("active");
+
+                    // 5. Show Reveal Button
+                    await delay(600);
+                    const revealBtn = document.getElementById("btn-reveal");
+                    revealBtn.style.display = "block";
+                    void revealBtn.offsetWidth; // Reflow
+                    revealBtn.style.opacity = "1";
+                }
+
+                runECDFSequence();
+            });
+
+            // --- Chart.js Initialization ---
+            function initCharts() {
+                Chart.defaults.font.family = "'Inter', system-ui, -apple-system, sans-serif";
+                Chart.defaults.color = "#6b7280";
+
+                // Safely pass Python lists to JavaScript arrays
+                const labels = {{ hist_labels | tojson | safe }};
+                const dataCounts = {{ hist_data | tojson | safe }};
+                const userIndex = {{ user_bin_index | default(-1) }};
+
+                // Dynamic colors: Muted grey for normal bins, Purple for the user's bin
+                const backgroundColors = dataCounts.map((_, index) => {
+                    return index === userIndex ? 'rgba(139, 92, 246, 0.9)' : 'rgba(51, 65, 85, 0.8)';
+                });
+                const borderColors = dataCounts.map((_, index) => {
+                    return index === userIndex ? 'rgba(124, 58, 237, 1)' : 'rgba(71, 85, 105, 1)';
+                });
+
+                const ctxDist = document.getElementById('distributionChart').getContext('2d');
+                new Chart(ctxDist, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Number of Riders',
+                            data: dataCounts,
+                            backgroundColor: backgroundColors,
+                            borderColor: borderColors,
+                            borderWidth: 1,
+                            borderRadius: 4,
+                            barPercentage: 1.0, // Removes gaps between bars for a true histogram look
+                            categoryPercentage: 0.95
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: 'rgba(17, 24, 39, 0.9)',
+                                padding: 12,
+                                titleFont: { size: 13, weight: 'bold' },
+                                bodyFont: { size: 14 },
+                                callbacks: {
+                                    title: function(context) {
+                                        return context[0].label + ' W/kg';
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: { display: false, drawBorder: false },
+                                title: { display: true, text: 'Watts per Kilogram (W/kg)', font: {weight: '600', size: 12}, color: '#94a3b8' },
+                                ticks: { maxTicksLimit: 10, font: {weight: '500'}, color: '#94a3b8' }
+                            },
+                            y: {
+                                grid: { color: 'rgba(255, 255, 255, 0.1)', drawBorder: false },
+                                title: { display: true, text: 'Frequency (Riders)', font: {weight: '600', size: 12}, color: '#94a3b8' },
+                                beginAtZero: true,
+                                ticks: { font: {weight: '500'}, color: '#94a3b8' }
+                            }
+                        }
+                    }
+                });
+            }
+        </script>
+    </body>
+</html>

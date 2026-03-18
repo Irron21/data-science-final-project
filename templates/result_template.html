@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Result Dashboard - Cycling Analytics Hub</title>
+        <link
+            rel="stylesheet"
+            href="{{ url_for('static', filename='css/styles.css') }}"
+        />
+        <!-- Optional: Chart.js for data visualization -->
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    </head>
+    <body>
+        <div class="dashboard-container">
+            <div class="dashboard-header">
+                <h1>Phenotype Analysis</h1>
+                <p>Based on your critical power curve</p>
+            </div>
+
+            <div class="dashboard-grid">
+                <!-- Highlighted Primary Metric -->
+                <div class="metric-card highlight">
+                    <div class="metric-label">Predicted Phenotype</div>
+                    <div class="metric-value">Sprinter</div>
+                    <div class="metric-subtext">
+                        Massive 5-second power output. You excel in bunch
+                        sprints and explosive accelerations, but might struggle
+                        on long, sustained climbs.
+                    </div>
+                </div>
+
+                <!-- Secondary Metric -->
+                <div class="metric-card">
+                    <div class="metric-label">Sprint Ratio (5s / 20m)</div>
+                    <div class="metric-value">
+                        3.2<span class="metric-unit">x</span>
+                    </div>
+                    <div class="metric-subtext">
+                        Your 5-second power is 3.2 times your threshold power.
+                    </div>
+                </div>
+
+                <!-- Secondary Metric -->
+                <div class="metric-card">
+                    <div class="metric-label">Anaerobic Ratio (1m / 20m)</div>
+                    <div class="metric-value">
+                        1.8<span class="metric-unit">x</span>
+                    </div>
+                    <div class="metric-subtext">
+                        Strong capacity for 1-minute efforts.
+                    </div>
+                </div>
+
+                <!-- A full-width card for a chart -->
+                <div class="metric-card full-width">
+                    <div class="metric-label">Your Power Profile vs Average</div>
+                    <div class="chart-wrapper">
+                        <!-- Chart canvas goes here -->
+                        <canvas id="powerChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <a href="/" class="back-btn">← Analyze Another Profile</a>
+        </div>
+
+        <script>
+            // Example Chart.js initialization
+            document.addEventListener('DOMContentLoaded', function () {
+                const ctx = document.getElementById('powerChart').getContext('2d');
+                new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: ['5s', '1m', '5m', '20m'],
+                        datasets: [
+                            {
+                                label: 'Your Power (Watts)',
+                                data: [1100, 600, 350, 300],
+                                borderColor: '#2563eb', // Matches --accent-primary
+                                backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                                borderWidth: 3,
+                                tension: 0.4,
+                                fill: true,
+                            },
+                        ],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: false,
+                            },
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: false,
+                                grid: {
+                                    color: '#e5e7eb',
+                                },
+                            },
+                            x: {
+                                grid: {
+                                    display: false,
+                                },
+                            },
+                        },
+                    },
+                });
+            });
+        </script>
+    </body>
+</html>
